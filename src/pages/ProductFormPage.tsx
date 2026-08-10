@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { adminApi, publicApi } from '@/services/api';
 import { qk } from '@/lib/queryKeys';
 import { PageHeader, Field, Spinner, ErrorState } from '@/components/ui';
@@ -31,7 +32,9 @@ export function ProductFormPage() {
     brandId: product?.brand?.id ?? '',
     status: product?.status ?? 'ACTIVE',
     stock: String(product?.inventory?.reduce((s, i) => s + i.quantity, 0) ?? 0),
+    lowStockThreshold: String(Math.max(0, ...(product?.inventory ?? []).map((i) => i.reorderLevel ?? 0))),
   });
+  const [addAmount, setAddAmount] = useState('');
 
   const [images, setImages] = useState<UploadedImage[]>(
     product?.images.map((i) => ({ url: i.url, publicId: i.publicId })) ?? [],
@@ -64,6 +67,7 @@ export function ProductFormPage() {
         brandId: form.brandId || undefined,
         status: form.status,
         stock: form.stock !== '' ? Number(form.stock) : undefined,
+        lowStockThreshold: form.lowStockThreshold !== '' ? Number(form.lowStockThreshold) : undefined,
       };
 
       if (product) {
@@ -105,6 +109,18 @@ export function ProductFormPage() {
       navigate('/products');
     },
     onError: (err) => setError(err instanceof Error ? err.message : 'Unable to save'),
+  });
+
+  // Quick restock — adds to the current total (doesn't replace it).
+  const addStock = useMutation({
+    mutationFn: (amount: number) => adminApi.addProductStock(product!.id, amount),
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      const total = updated.inventory?.reduce((s, i) => s + i.quantity, 0) ?? 0;
+      setForm((f) => ({ ...f, stock: String(total) }));
+      setAddAmount('');
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : 'Could not add stock'),
   });
 
   const handleSave = () => {
@@ -187,12 +203,38 @@ export function ProductFormPage() {
               <input className="input" inputMode="numeric" value={form.stock} onChange={(e) => set('stock', e.target.value)} />
             </Field>
             {product ? (
-              <p className="-mt-2 text-xs text-muted">
-                In stock now: <b className="text-ink">{availableQty}</b> {form.unit || 'kg'}
-                {reservedQty > 0 ? ` · ${reservedQty} reserved by open orders` : ''}. This is the running total — it drops
-                automatically as orders come in. When new stock arrives, enter the new total here.
-              </p>
+              <>
+                <p className="-mt-2 text-xs text-muted">
+                  In stock now: <b className="text-ink">{availableQty}</b> {form.unit || 'kg'}
+                  {reservedQty > 0 ? ` · ${reservedQty} reserved by open orders` : ''}. This is the running total — it drops
+                  automatically as orders come in.
+                </p>
+                {/* Quick restock — add to the total without replacing it. */}
+                <div className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <span className="label">Restock (add to total)</span>
+                    <input
+                      className="input"
+                      inputMode="numeric"
+                      placeholder="e.g. 30"
+                      value={addAmount}
+                      onChange={(e) => setAddAmount(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    disabled={addStock.isPending || !addAmount || Number.isNaN(Number(addAmount))}
+                    onClick={() => addStock.mutate(Number(addAmount))}
+                  >
+                    {addStock.isPending ? <Spinner /> : <Plus size={16} />} Add
+                  </button>
+                </div>
+              </>
             ) : null}
+            <Field label="Low-stock alert at">
+              <input className="input" inputMode="numeric" value={form.lowStockThreshold} onChange={(e) => set('lowStockThreshold', e.target.value)} />
+            </Field>
           </div>
 
           <div className="card space-y-4">

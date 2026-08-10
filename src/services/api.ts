@@ -61,6 +61,8 @@ export const adminApi = {
     request<{ success: boolean }>({ method: 'DELETE', url: `/products/${id}` }),
   bulkCreateProducts: (items: Record<string, unknown>[]) =>
     request<BulkResponse>({ method: 'POST', url: '/products/bulk', data: { items } }),
+  addProductStock: (id: string, amount: number) =>
+    request<Product>({ method: 'POST', url: `/products/${id}/stock/add`, data: { amount } }),
   addProductImage: (
     productId: string,
     data: { url: string; publicId?: string; alt?: string; position?: number; isPrimary?: boolean },

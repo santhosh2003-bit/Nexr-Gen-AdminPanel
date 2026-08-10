@@ -63,6 +63,7 @@ export interface ProductInventory {
   quantity: number;
   reserved: number;
   warehouseId: string;
+  reorderLevel?: number;
 }
 
 export interface Product {

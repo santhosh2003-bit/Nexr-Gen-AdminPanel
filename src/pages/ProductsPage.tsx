@@ -13,6 +13,9 @@ const money = (n: string | number) => `₹${Number(n || 0).toLocaleString('en-IN
 /** Available to sell = quantity − reserved, summed across warehouses. */
 const availableStock = (p: Product) =>
   (p.inventory ?? []).reduce((sum, i) => sum + (Number(i.quantity) - Number(i.reserved)), 0);
+/** The product's low-stock threshold (max reorder level), default 5. */
+const lowStockAt = (p: Product) =>
+  Math.max(0, ...(p.inventory ?? []).map((i) => i.reorderLevel ?? 0)) || 5;
 
 const STATUS_TONE: Record<string, 'green' | 'amber' | 'red' | 'neutral'> = {
   ACTIVE: 'green',
@@ -109,8 +112,9 @@ export function ProductsPage() {
                   <td className="px-4 py-3">
                     {(() => {
                       const s = availableStock(p);
+                      const low = lowStockAt(p);
                       return (
-                        <span className={`font-semibold ${s <= 0 ? 'text-danger' : s <= 5 ? 'text-warning' : 'text-ink'}`}>
+                        <span className={`font-semibold ${s <= 0 ? 'text-danger' : s <= low ? 'text-warning' : 'text-ink'}`}>
                           {s} <span className="text-xs font-normal text-muted">{p.unit || 'kg'}</span>
                         </span>
                       );
